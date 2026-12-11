@@ -101,7 +101,7 @@ for r in rows:
 
 out = dict(
     target=dict(file="SporebinEP1/SporeApp.exe",
-                sha256="dc04aee5a3debc3f1ad4c1a937460e99a29b9bd3bc285008be83615dd5e59a37",
+                sha256="99e5de9e5891421e518526080671844775198e0b6b125e8b71d54df821ce03c1",
                 image_base="0x400000", iat_range=["0x13cc000", "0x13cc80c"],
                 note="Base-game SporeBin/SporeApp.exe imports the identical 495-function set."),
     method=("Static import directory parsed by tools/imports/parse_imports.py (no delay-load directory present). "
