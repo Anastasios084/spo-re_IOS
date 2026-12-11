@@ -117,6 +117,8 @@ extern "C" int mt_util_draw(mt_dev *d, int kind, mt_obj *src, const uint32_t sre
         if (!view) return -1;
         sw = (float)lvl_dim(t->w, l), sh = (float)lvl_dim(t->h, l);
         uv[0] = srect[0] / sw, uv[1] = srect[1] / sh, uv[2] = srect[2] / sw, uv[3] = srect[3] / sh;
+        /* the present filter reads texels: the Metal texture's own size (render scale, DEVIATIONS 3.48) */
+        if (t->rs > 1) sw = (float)view.width, sh = (float)view.height;
         mt_mark_used(d, t);
     }
     mt_pass_end(d);

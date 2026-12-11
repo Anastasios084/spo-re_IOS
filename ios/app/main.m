@@ -175,6 +175,10 @@ static void start_game(void)
     set_default("SPORE_MISS_LOG", [docs stringByAppendingPathComponent:@"Logs/dispatch-misses.txt"]);
     /* the renderer's frame floor follows the panel (120 Hz ProMotion), not its 60 Hz default */
     set_default("SPORE_D3D9_FPS", [NSString stringWithFormat:@"%ld", (long)UIScreen.mainScreen.maximumFramesPerSecond]);
+    /* Sharpness (the Settings app): the renderer's render scale. Auto draws the game's resolution at the whole
+     * multiple nearest to the screen's pixels, so a large interface (a low resolution) stays sharp. */
+    NSString *sharp = [NSUserDefaults.standardUserDefaults stringForKey:@"sharpness"] ?: @"auto";
+    set_default("SPORE_RENDER_SCALE", [@[@"auto", @"1", @"2", @"3"] containsObject:sharp] ? sharp : @"auto");
     setup_display_prefs(sup);
     chdir(sup.fileSystemRepresentation);
     NSDictionary *info = NSBundle.mainBundle.infoDictionary;
@@ -183,7 +187,7 @@ static void start_game(void)
             UIDevice.currentDevice.systemName.UTF8String, UIDevice.currentDevice.systemVersion.UTF8String,
             UIDevice.currentDevice.model.UTF8String);
     static const char *shown[] = {"SPORE_GAME_DIR", "SPORE_EXE", "SPORE_DOCUMENTS_DIR", "SPORE_SUPPORT_DIR",
-                                  "SPORE_D3D9MSL_CACHE", "SPORE_D3D9_FPS", "SPORE_IOS_SCALE", "SPORE_IOS_SAFE_AREA",
+                                  "SPORE_D3D9MSL_CACHE", "SPORE_D3D9_FPS", "SPORE_RENDER_SCALE", "SPORE_IOS_SCALE", "SPORE_IOS_SAFE_AREA",
                                   "SPORE_ARGS", "SPORE_INPUT_SCRIPT", NULL};
     for (int i = 0; shown[i]; i++)
         if (getenv(shown[i])) fprintf(stderr, "spore-ios: %s=%s\n", shown[i], getenv(shown[i]));

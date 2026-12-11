@@ -18,6 +18,7 @@
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
 #include <dlfcn.h>
+#include <math.h>
 #include <mach/mach.h>
 #include <pthread.h>
 #include <unistd.h>
@@ -254,8 +255,26 @@ static mt_obj *swapchain_new(mt_dev *d, const uint32_t pp[D3DPP_DWORDS], mt_obj 
     s->backbuf = bb;
     return s;
 }
+/* The host's screen in its own pixels, for SPORE_RENDER_SCALE=auto (weak default: unknown; the iOS host gives the
+ * game's screen area in panel pixels). */
+extern "C" __attribute__((weak)) int sg_host_native_pixels(uint32_t *w, uint32_t *h) { (void)w; (void)h; return -1; }
+/* SPORE_RENDER_SCALE=auto: the whole multiple of the back buffer nearest to the host's pixels (1119x600 on a
+ * 2250x1206 screen: 2), chosen with the back buffer. Every DEFAULT-pool target is released before a Reset (D3D9
+ * refuses it otherwise), so the targets made after it share the new scale (DEVIATIONS 3.48). */
+static void choose_render_scale(mt_dev *d) {
+    uint32_t nw = 0, nh = 0, rs = 1;
+    if (!d->rscale_auto) return;
+    if (d->pp[PP_W] && d->pp[PP_H] && sg_host_native_pixels(&nw, &nh) == 0 && nw && nh) {
+        double fx = (double)nw / d->pp[PP_W], fy = (double)nh / d->pp[PP_H];
+        long r = lround(fx < fy ? fx : fy);
+        rs = r < 1 ? 1 : r > 4 ? 4 : (uint32_t)r;
+    }
+    if (rs != d->rscale) MT_LOG("render scale %u for a %ux%u back buffer (screen %ux%u pixels)\n", rs, d->pp[PP_W], d->pp[PP_H], nw, nh);
+    d->rscale = rs;
+}
 static uint32_t make_default_targets(mt_dev *d) {
     uint32_t err = D3D_OK;
+    choose_render_scale(d);
     d->sc = swapchain_new(d, d->pp, &d->o, &err);
     if (!d->sc) return err;
     if (d->pp[PP_AUTODS]) {

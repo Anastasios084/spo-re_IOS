@@ -65,7 +65,7 @@
 extern "C" {
 #endif
 
-#define D3D9MSL_VERSION "1"          /* bumped with any change to the emitted text; part of the cache key */
+#define D3D9MSL_VERSION "2"          /* bumped with any change to the emitted text; part of the cache key */
 
 /* buffer and function-constant indices (see above) */
 #define D3D9MSL_BUF_CONST_F 0
@@ -94,7 +94,8 @@ typedef struct d3d9msl_sampler {     /* MSL struct SgSampler, 32 bytes */
 
 typedef struct d3d9msl_aux {         /* MSL struct SgAux, buffer(3), 592 bytes */
     float alpha_ref;
-    float pad0[3];
+    float vpos_scale;                /* PS vPos: D3D9 pixels per Metal pixel (1 / render scale; 0 is taken as 1) */
+    float pad0[2];
     float fog_color[4];
     float fog_params[4];
     float rt_size[4];

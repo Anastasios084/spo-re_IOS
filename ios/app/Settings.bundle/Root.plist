@@ -8,7 +8,7 @@
 		<dict>
 			<key>Type</key><string>PSGroupSpecifier</string>
 			<key>Title</key><string>Display</string>
-			<key>FooterText</key><string>The resolution Spore starts at. Spore draws its menus and text at a fixed pixel size: lower resolutions make them bigger, the 3D a little softer. Large is the biggest Spore allows (600 pixels tall). Every size is also in the game's own options, where you can change it at any time; a new choice here applies the next time Spore starts.</string>
+			<key>FooterText</key><string>Interface Size: how big Spore's menus, text and buttons are (the game's resolution: Spore draws its interface at a fixed pixel size, so Large is a low resolution, about 1.34x the interface of Small). Sharpness: how finely each frame is drawn. Auto draws it at the screen's own pixel density whatever the Interface Size, so a large interface stays sharp. You can also change the resolution in the game's options at any time. Takes effect the next time Spore starts.</string>
 		</dict>
 		<dict>
 			<key>Type</key><string>PSMultiValueSpecifier</string>
@@ -17,6 +17,14 @@
 			<key>DefaultValue</key><string>large</string>
 			<key>Titles</key><array><string>Large</string><string>Medium</string><string>Small</string><string>Native (sharpest)</string></array>
 			<key>Values</key><array><string>large</string><string>medium</string><string>small</string><string>native</string></array>
+		</dict>
+		<dict>
+			<key>Type</key><string>PSMultiValueSpecifier</string>
+			<key>Title</key><string>Sharpness</string>
+			<key>Key</key><string>sharpness</string>
+			<key>DefaultValue</key><string>auto</string>
+			<key>Titles</key><array><string>Auto (screen pixels)</string><string>Off (game resolution)</string><string>2x</string><string>3x</string></array>
+			<key>Values</key><array><string>auto</string><string>1</string><string>2</string><string>3</string></array>
 		</dict>
 	</array>
 </dict>

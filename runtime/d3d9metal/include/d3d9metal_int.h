@@ -160,6 +160,8 @@ struct mt_obj {
     MT_ID(MTLTexture) view;                    /* sampling view with the format swizzle (or == tex) */
     MT_ID(MTLBuffer) buf;                      /* VB/IB: the current Metal buffer (renamed on DISCARD in flight) */
     uint64_t used_serial;                      /* last command buffer serial that read or wrote it (mt_mark_used) */
+    uint32_t rs;                               /* render scale of a top-level target: its Metal texture is rs x the
+                                                * D3D9 size (0 or 1 = unscaled; mt_dev.rscale) */
 
     /* ---- vertex declaration ---- */
     uint8_t *decl;                             /* D3DVERTEXELEMENT9 array as the guest gave it (8 bytes each, END included) */
@@ -275,6 +277,12 @@ struct mt_dev {
     /* the render pass the open encoder draws into (valid while enc != nil) */
     mt_obj *pass_rt[MT_NRT], *pass_ds;
     uint32_t pass_w, pass_h;
+    uint32_t pass_rs;                      /* the current pass's render scale (its attachments' rs, at least 1) */
+    int rscale_auto;                       /* SPORE_RENDER_SCALE=auto: rscale chosen at each CreateDevice/Reset */
+    uint32_t rscale;                       /* render scale of render targets and depth buffers: SPORE_RENDER_SCALE
+                                            * (1-4, default 1). The game sees and addresses D3D9 sizes; the Metal
+                                            * textures are rscale x larger and passes draw at that density
+                                            * (DEVIATIONS 3.48) */
     /* a clear requested for the next pass (mt_pass_clear); consumed when the pass begins */
     uint32_t pending_clear;                /* D3DCLEAR_TARGET 1 | ZBUFFER 2 | STENCIL 4 */
     float clear_rgba[4];

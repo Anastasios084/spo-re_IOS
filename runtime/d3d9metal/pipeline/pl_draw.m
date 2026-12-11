@@ -776,6 +776,7 @@ static void set_aux(mt_dev *d, id<MTLRenderCommandEncoder> enc, int stage, const
     mt_obj *rt0 = d->pass_rt[0];
     float w = rt0 ? (float)rt0->w : (float)d->pass_w, h = rt0 ? (float)rt0->h : (float)d->pass_h;
     a.rt_size[0] = w; a.rt_size[1] = h; a.rt_size[2] = w > 0 ? 1.0f / w : 0; a.rt_size[3] = h > 0 ? 1.0f / h : 0;
+    a.vpos_scale = d->pass_rs > 1 ? 1.0f / (float)d->pass_rs : 1.0f;   /* vPos in D3D9 pixels (DEVIATIONS 3.48) */
     /* pos_fixup stays 0: the half-pixel shift is in the viewport (PL_HALFPIXEL_VIEWPORT) */
     if (!PL_HALFPIXEL_VIEWPORT && st->vp.w && st->vp.h) { a.pos_fixup[0] = 1.0f / (float)st->vp.w; a.pos_fixup[1] = -1.0f / (float)st->vp.h; }
     if (samp) memcpy(a.samp, samp, sizeof(d3d9msl_sampler) * nsamp);
@@ -935,9 +936,10 @@ static uint32_t do_draw(mt_dev *d, pl_draw_args *a) {
         if (memcmp(bc, p->b_bc, sizeof bc)) { [enc setBlendColorRed:bc[0] green:bc[1] blue:bc[2] alpha:bc[3]]; memcpy(p->b_bc, bc, sizeof bc); }
     }
     MTLViewport vp;
-    const double hp = PL_HALFPIXEL_VIEWPORT ? 0.5 : 0.0;
-    vp.originX = st->vp.x + hp; vp.originY = st->vp.y + hp;
-    vp.width = st->vp.w; vp.height = st->vp.h;
+    const double hp = PL_HALFPIXEL_VIEWPORT ? 0.5 : 0.0, rs = d->pass_rs > 1 ? d->pass_rs : 1;
+    /* render scale (DEVIATIONS 3.48): the D3D9 viewport, half-pixel shift included, at the pass's density */
+    vp.originX = (st->vp.x + hp) * rs; vp.originY = (st->vp.y + hp) * rs;
+    vp.width = st->vp.w * rs; vp.height = st->vp.h * rs;
     vp.znear = st->vp.minz; vp.zfar = st->vp.maxz;
     if (memcmp(&vp, &p->b_vp, sizeof vp)) { [enc setViewport:vp]; p->b_vp = vp; }
     MTLScissorRect sc = {0, 0, d->pass_w, d->pass_h};
@@ -959,6 +961,7 @@ static uint32_t do_draw(mt_dev *d, pl_draw_args *a) {
         if (x1 <= x0 || y1 <= y0) { g_st.skipped++; return D3D_OK; }
         sc.x = (NSUInteger)x0; sc.y = (NSUInteger)y0; sc.width = (NSUInteger)(x1 - x0); sc.height = (NSUInteger)(y1 - y0);
     }
+    if (d->pass_rs > 1) { sc.x *= d->pass_rs; sc.y *= d->pass_rs; sc.width *= d->pass_rs; sc.height *= d->pass_rs; }
     if (memcmp(&sc, &p->b_sc, sizeof sc)) { [enc setScissorRect:sc]; p->b_sc = sc; }
 
     for (unsigned s = 0; s < MT_NSTREAMS; s++) {
@@ -1296,7 +1299,8 @@ static uint32_t h_clear(sg_com_call *c) {
         [enc setCullMode:MTLCullModeNone];
         [enc setTriangleFillMode:MTLTriangleFillModeFill];
         [enc setDepthBias:0 slopeScale:0 clamp:0];
-        MTLViewport vp = {0, 0, (double)d->pass_w, (double)d->pass_h, 0, 1};
+        const uint32_t prs = d->pass_rs > 1 ? d->pass_rs : 1;
+        MTLViewport vp = {0, 0, (double)d->pass_w * prs, (double)d->pass_h * prs, 0, 1};
         [enc setViewport:vp];
         float zv[4] = {z < 0 ? 0 : z > 1 ? 1 : z, 0, 0, 0};
         [enc setVertexBytes:zv length:16 atIndex:0];
@@ -1317,7 +1321,7 @@ static uint32_t h_clear(sg_com_call *c) {
             if (a1 > d->pass_w) a1 = d->pass_w;
             if (b1 > d->pass_h) b1 = d->pass_h;
             if (a1 <= a0 || b1 <= b0) continue;
-            MTLScissorRect sc = {(NSUInteger)a0, (NSUInteger)b0, (NSUInteger)(a1 - a0), (NSUInteger)(b1 - b0)};
+            MTLScissorRect sc = {(NSUInteger)(a0 * prs), (NSUInteger)(b0 * prs), (NSUInteger)((a1 - a0) * prs), (NSUInteger)((b1 - b0) * prs)};
             [enc setScissorRect:sc];
             [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
         }

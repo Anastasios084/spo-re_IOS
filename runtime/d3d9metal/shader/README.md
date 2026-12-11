@@ -42,7 +42,7 @@ The model matches `runtime/d3d9metal/include/d3d9metal_int.h` (`MT_BUF_*`, `MT_T
 | `buffer(0)` | float constants | `float4 c[256]` (VS) / `c[224]` (PS); register *n* at byte 16·*n* |
 | `buffer(1)` | int constants | `int4 ci[16]` |
 | `buffer(2)` | bool constants | `uint cb[16]`, 0 or 1 |
-| `buffer(3)` | `SgAux` = `d3d9msl_aux`, 592 bytes | `alphaRef` @0, `fogColor` @16, `fogParams` @32, `rtSize` @48, `posFixup` @64, `samp[16]` @80 (32 bytes each: `border` float4, `mipBias`, `flags`) |
+| `buffer(3)` | `SgAux` = `d3d9msl_aux`, 592 bytes | `alphaRef` @0, `vposScale` @4 (PS `vPos` = Metal position × vposScale − 0.5; 0 = 1), `fogColor` @16, `fogParams` @32, `rtSize` @48, `posFixup` @64, `samp[16]` @80 (32 bytes each: `border` float4, `mipBias`, `flags`) |
 | `buffer(14 + k)` | vertex stream *k* | `[[attribute(n)]]` = input register `v<n>` |
 | `texture(n)`, `sampler(n)` | PS: sampler `s<n>`; VS: vertex texture sampler *n* (guest 257 + *n*) | |
 | `function_constant(0)` | alpha-test `D3DCMPFUNC` (PS) | unset, 0 or 8 = off |

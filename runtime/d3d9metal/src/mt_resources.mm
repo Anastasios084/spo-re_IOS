@@ -299,7 +299,7 @@ extern "C" MT_ID(MTLBuffer) mt_pass_visibility(mt_dev *d) {
 }
 static void begin_pass(mt_dev *d, uint32_t clear_flags) {
     MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
-    uint32_t w = 0, h = 0, n = 0;
+    uint32_t w = 0, h = 0, n = 0, rs = 0;
     mt_pass_end(d);
     id<MTLCommandBuffer> cb = mt_cmd(d);
     if (!cb) return;
@@ -319,7 +319,10 @@ static void begin_pass(mt_dev *d, uint32_t clear_flags) {
         a.loadAction = (clear_flags & 1) ? MTLLoadActionClear : MTLLoadActionLoad;
         a.clearColor = MTLClearColorMake(d->clear_rgba[0], d->clear_rgba[1], d->clear_rgba[2], d->clear_rgba[3]);
         a.storeAction = MTLStoreActionStore;
-        if (!n++) w = lvl_dim(s->w, 0), h = lvl_dim(s->h, 0);
+        if (!n++) {
+            w = lvl_dim(s->w, 0), h = lvl_dim(s->h, 0);
+            rs = mt_top(s, NULL, NULL)->rs;
+        }
         mt_mark_used(d, s);
         mt_gpu_wrote(s);
     }
@@ -352,7 +355,12 @@ static void begin_pass(mt_dev *d, uint32_t clear_flags) {
                 rp.stencilAttachment.clearStencil = d->clear_stencil;
                 rp.stencilAttachment.storeAction = MTLStoreActionStore;
             }
-            if (!n) w = s->w, h = s->h;
+            if (!n) w = s->w, h = s->h, rs = mt_top(s, NULL, NULL)->rs;
+            else if (mt_top(s, NULL, NULL)->rs != rs) {
+                static int once2;
+                if (!once2++) MT_LOG("depth surface at render scale %u with a render target at %u: drawn where they overlap\n",
+                                     mt_top(s, NULL, NULL)->rs, rs);
+            }
             mt_mark_used(d, s);
             mt_gpu_wrote(s);
         }
@@ -365,6 +373,7 @@ static void begin_pass(mt_dev *d, uint32_t clear_flags) {
     if (d->vis) rp.visibilityResultBuffer = d->vis;
     d->pass_w = w ? w : 1;
     d->pass_h = h ? h : 1;
+    d->pass_rs = rs > 1 ? rs : 1;
     d->enc = [[cb renderCommandEncoderWithDescriptor:rp] retain];
     if (!d->enc) MT_LOG("renderCommandEncoderWithDescriptor returned nil\n");
     else if (d->occ_active) mt_occlusion_pass_begun(d);
@@ -408,17 +417,25 @@ static int make_texture(mt_dev *d, mt_obj *t) {
     uint32_t mlevels = t->levels;
     if (!f || !metal_backed(t->pool) || !d->mtl) return 0;
     if (t->usage & D3DUSAGE_AUTOGENMIPMAP) mlevels = full_chain(t->w, t->h, t->d);
+    int target = (t->usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL)) || (f->flags & MT_FMT_DEPTH) ||
+                 (t->kind == MT_K_SURF && t->pool == D3DPOOL_DEFAULT && (f->flags & MT_FMT_RENDERABLE));
+    /* render scale: every render target and depth buffer is rs x its D3D9 size, so every pass has attachments of
+     * one scale (DEVIATIONS 3.48); capped by Metal's 16384 limit. Not volumes. */
+    t->rs = 1;
+    if (target && d->rscale > 1 && t->kind != MT_K_VOLTEX) {
+        uint32_t m = t->w > t->h ? t->w : t->h, rs = d->rscale;
+        while (rs > 1 && (uint64_t)m * rs > 16384) rs--;
+        t->rs = rs;
+    }
     td = [[MTLTextureDescriptor alloc] init];
     td.pixelFormat = (MTLPixelFormat)f->mtl;
-    td.width = t->w;
-    td.height = t->h;
+    td.width = t->w * t->rs;
+    td.height = t->h * t->rs;
     td.depth = 1;
     td.mipmapLevelCount = mlevels;
     td.textureType = t->kind == MT_K_CUBE ? MTLTextureTypeCube : t->kind == MT_K_VOLTEX ? MTLTextureType3D : MTLTextureType2D;
     if (t->kind == MT_K_VOLTEX) td.depth = t->d;
     MTLTextureUsage u = MTLTextureUsageShaderRead;
-    int target = (t->usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL)) || (f->flags & MT_FMT_DEPTH) ||
-                 (t->kind == MT_K_SURF && t->pool == D3DPOOL_DEFAULT && (f->flags & MT_FMT_RENDERABLE));
     if (target || (t->usage & D3DUSAGE_AUTOGENMIPMAP)) u |= MTLTextureUsageRenderTarget;
     if (!swz_identity(f)) u |= MTLTextureUsagePixelFormatView;
     td.usage = u;
@@ -546,6 +563,35 @@ extern "C" mt_obj *mt_sub(mt_obj *t, uint32_t face, uint32_t level) {
     return s;
 }
 
+/* ---- render scale (DEVIATIONS 3.48) ----------------------------------------------------------------------- */
+/* The Metal size of level l of top-level t along a D3D9 dimension v (rs x v at level 0). */
+static uint32_t phys_dim(const mt_obj *t, uint32_t v, uint32_t l) { return lvl_dim(v * (t->rs > 1 ? t->rs : 1), l); }
+/* A D3D9 rectangle of level l of top-level t in its Metal texels. */
+static void scale_rect(const mt_obj *t, uint32_t l, const uint32_t in[4], uint32_t out[4]) {
+    if (t->rs <= 1) { memcpy(out, in, 4 * sizeof *in); return; }
+    uint64_t lw = lvl_dim(t->w, l), lh = lvl_dim(t->h, l), pw = phys_dim(t, t->w, l), ph = phys_dim(t, t->h, l);
+    out[0] = (uint32_t)(in[0] * pw / lw), out[1] = (uint32_t)(in[1] * ph / lh);
+    out[2] = (uint32_t)(in[2] * pw / lw), out[3] = (uint32_t)(in[3] * ph / lh);
+}
+/* A plain 2D texture of t's pixel format at the D3D9 size of (face, level): the go-between for uploads into and
+ * readbacks from a scaled target. */
+static id<MTLTexture> unscaled_texture(mt_dev *d, mt_obj *t, uint32_t level) {
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:t->tex.pixelFormat width:lvl_dim(t->w, level)
+                                                                                  height:lvl_dim(t->h, level) mipmapped:NO];
+    td.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+    td.storageMode = MTLStorageModePrivate;
+    return [d->mtl newTextureWithDescriptor:td];
+}
+/* A stand-in object for such a texture: t's description at the D3D9 size of one level, unscaled. */
+static mt_obj stand_in(mt_obj *t, id<MTLTexture> tex, uint32_t level) {
+    mt_obj o = *t;
+    o.tex = tex, o.view = tex;
+    o.kind = MT_K_SURF, o.parent = NULL, o.kids = NULL, o.nkids = 0;
+    o.rs = 1, o.usage = 0, o.used_serial = 0, o.upload_pending = 0, o.mips_dirty = 0;
+    o.w = lvl_dim(t->w, level), o.h = lvl_dim(t->h, level), o.d = 1, o.levels = 1, o.faces = 1;
+    return o;
+}
+
 /* ---- uploads and readback ------------------------------------------------------------------------------ */
 /* Sends a region of guest-layout data to (face, level) of t's Metal texture at (x, y, z), w x h x depth texels. */
 static int upload(mt_dev *d, mt_obj *t, uint32_t face, uint32_t level, uint32_t x, uint32_t y, uint32_t z, uint32_t w, uint32_t h,
@@ -557,6 +603,20 @@ static int upload(mt_dev *d, mt_obj *t, uint32_t face, uint32_t level, uint32_t 
         static int once;
         if (!once++) MT_LOG("upload into a depth format (%u) is not supported: ignored\n", t->fmt);
         return 0;
+    }
+    if (t->rs > 1) { /* a scaled target: into a D3D9-sized go-between, then drawn up into the target's texels */
+        id<MTLTexture> tmp = unscaled_texture(d, t, level);
+        if (!tmp) return -1;
+        mt_obj o = stand_in(t, tmp, level);
+        int r = upload(d, &o, 0, 0, x, y, 0, w, h, 1, src, spitch, sslice);
+        uint32_t sr[4] = {x, y, x + w, y + h}, dr[4];
+        scale_rect(t, level, sr, dr);
+        if (!r) r = mt_util_draw(d, MT_UTIL_COPY, &o, sr, t->tex, face, level, t->tex.pixelFormat, dr, phys_dim(t, t->w, level),
+                                 phys_dim(t, t->h, level), 1, NULL);
+        mt_mark_used(d, t);
+        mt_retire(d, (void *)tmp);
+        if (level == 0 && (t->usage & D3DUSAGE_AUTOGENMIPMAP)) t->mips_dirty = 1;
+        return r;
     }
     if (f->block) {
         uint32_t lw = lvl_dim(t->w, level), lh = lvl_dim(t->h, level);
@@ -645,6 +705,22 @@ static int readback(mt_dev *d, mt_obj *t, uint32_t face, uint32_t level, uint8_t
     uint32_t rows = f && f->block ? (lh + 3) / 4 : lh;
     uint32_t mrow = f ? (f->block ? ((lw + 3) / 4) * f->block : lw * f->mtl_bpp) : 0;
     if (!t->tex || !f) return -1;
+    if (t->rs > 1 && !(f->flags & MT_FMT_DEPTH)) {
+        /* a scaled target: drawn down to its D3D9 size first (a box filter at 2x), so the game reads its own size */
+        id<MTLTexture> small = unscaled_texture(d, t, level);
+        if (!small) return -1;
+        mt_obj *src = (face || level) ? mt_sub(t, face, level) : t;
+        uint32_t whole[4] = {0, 0, lw, lh};
+        int r = src ? mt_util_draw(d, MT_UTIL_COPY, src, whole, small, 0, 0, small.pixelFormat, whole, lw, lh, 1, NULL) : -1;
+        mt_obj o = stand_in(t, small, level);
+        if (!r) r = readback(d, &o, 0, 0, dst, dpitch, dslice);
+        mt_retire(d, (void *)small);
+        return r;
+    }
+    if (t->rs > 1) {
+        static int once;
+        if (!once++) MT_LOG("readback of a scaled depth surface: its top-left corner at the render scale is read\n");
+    }
     uint64_t t0 = mt_now_ns();
     uint8_t *tmp = (uint8_t *)malloc((size_t)mrow * rows * ld);
     if (!tmp) return -1;
@@ -1290,6 +1366,10 @@ static uint32_t q_get_data(sg_com_call *c) { /* (data, size, flags) */
         if (q->qtype == D3DQUERYTYPE_EVENT) v = 1;
         else
             for (unsigned i = 0; i < q->q_nslots; i++) v += ((uint64_t *)d->vis.contents)[q->q_slots[i] / 8];
+        if (q->qtype != D3DQUERYTYPE_EVENT && d->rscale > 1) {   /* samples at the render scale -> D3D9 pixels, rounded up */
+            uint64_t a = (uint64_t)d->rscale * d->rscale;
+            v = (v + a - 1) / a;
+        }
     } else if (q->qtype == D3DQUERYTYPE_TIMESTAMPFREQ) {
         v = 1000000000ull;
     } else if (q->qtype == D3DQUERYTYPE_TIMESTAMP) {
@@ -1435,15 +1515,20 @@ extern "C" uint32_t mt_dv_stretch(sg_com_call *c) {
     }
     if (st->upload_pending) mt_texture_of(d, st);
     int same = sr[2] - sr[0] == dr[2] - dr[0] && sr[3] - sr[1] == dr[3] - dr[1] && s->fmt == t->fmt && st->tex.pixelFormat == dt->tex.pixelFormat;
-    if (same || depth) {
+    /* render scale: a texel copy only between targets of one scale, in their Metal texels; otherwise drawn */
+    uint32_t psr[4], pdr[4];
+    scale_rect(st, sl, sr, psr);
+    scale_rect(dt, dl, dr, pdr);
+    int one_scale = (st->rs > 1 ? st->rs : 1) == (dt->rs > 1 ? dt->rs : 1);
+    if ((same && one_scale) || depth) {
         id<MTLBlitCommandEncoder> be = mt_blit(d);
-        [be copyFromTexture:st->tex sourceSlice:sf sourceLevel:sl sourceOrigin:MTLOriginMake(sr[0], sr[1], 0)
-                 sourceSize:MTLSizeMake(sr[2] - sr[0], sr[3] - sr[1], 1) toTexture:dt->tex destinationSlice:df destinationLevel:dl
-          destinationOrigin:MTLOriginMake(dr[0], dr[1], 0)];
+        [be copyFromTexture:st->tex sourceSlice:sf sourceLevel:sl sourceOrigin:MTLOriginMake(psr[0], psr[1], 0)
+                 sourceSize:MTLSizeMake(psr[2] - psr[0], psr[3] - psr[1], 1) toTexture:dt->tex destinationSlice:df destinationLevel:dl
+          destinationOrigin:MTLOriginMake(pdr[0], pdr[1], 0)];
     } else {
         if (!dt->mf || !(dt->mf->flags & MT_FMT_RENDERABLE) || !(dt->tex.usage & MTLTextureUsageRenderTarget)) return D3DERR_INVALIDCALL;
-        if (mt_util_draw(d, MT_UTIL_COPY, s, sr, dt->tex, df, dl, dt->tex.pixelFormat, dr, lvl_dim(dt->w, dl), lvl_dim(dt->h, dl),
-                         ARG(4) == 2 /* D3DTEXF_LINEAR */, NULL))
+        if (mt_util_draw(d, MT_UTIL_COPY, s, sr, dt->tex, df, dl, dt->tex.pixelFormat, pdr, phys_dim(dt, dt->w, dl), phys_dim(dt, dt->h, dl),
+                         ARG(4) == 2 /* D3DTEXF_LINEAR */ || !one_scale, NULL))
             return D3DERR_INVALIDCALL;
     }
     mt_mark_used(d, st);
@@ -1463,7 +1548,9 @@ extern "C" uint32_t mt_dv_color_fill(sg_com_call *c) {
     if (r[0] >= r[2] || r[1] >= r[3] || r[2] > s->w || r[3] > s->h) return D3DERR_INVALIDCALL;
     float rgba[4] = {((col >> 16) & 255) / 255.0f, ((col >> 8) & 255) / 255.0f, (col & 255) / 255.0f, (col >> 24) / 255.0f};
     if (t->mf && (t->mf->flags & MT_FMT_RENDERABLE) && (t->tex.usage & MTLTextureUsageRenderTarget)) {
-        if (mt_util_draw(d, MT_UTIL_FILL, NULL, NULL, t->tex, f, l, t->tex.pixelFormat, r, lvl_dim(t->w, l), lvl_dim(t->h, l), 0, rgba))
+        uint32_t pr[4];
+        scale_rect(t, l, r, pr);
+        if (mt_util_draw(d, MT_UTIL_FILL, NULL, NULL, t->tex, f, l, t->tex.pixelFormat, pr, phys_dim(t, t->w, l), phys_dim(t, t->h, l), 0, rgba))
             return D3DERR_INVALIDCALL;
     } else if (t->mf && t->mf->guest_bpp == 4 && !(t->mf->flags & MT_FMT_CONVERT)) { /* a non-renderable 32-bit surface */
         uint32_t w = r[2] - r[0], h = r[3] - r[1];
@@ -1483,6 +1570,13 @@ extern "C" uint32_t mt_dv_color_fill(sg_com_call *c) {
 extern "C" void mt_device_metal_init(mt_dev *d) {
     d->serial = 1;
     d->completed = 0;
+    const char *rs = getenv("SPORE_RENDER_SCALE");
+    d->rscale_auto = rs && !strcmp(rs, "auto");
+    d->rscale = rs && *rs && !d->rscale_auto ? (uint32_t)atoi(rs) : 1;
+    if (d->rscale < 1) d->rscale = 1;
+    if (d->rscale > 4) d->rscale = 4;
+    d->pass_rs = 1;
+    if (d->rscale > 1) MT_LOG("render scale %u: render targets and depth buffers at %ux their D3D9 size\n", d->rscale, d->rscale);
     MTLSamplerDescriptor *sd = [[MTLSamplerDescriptor alloc] init];
     sd.sAddressMode = sd.tAddressMode = MTLSamplerAddressModeClampToEdge;
     sd.minFilter = sd.magFilter = MTLSamplerMinMagFilterNearest;

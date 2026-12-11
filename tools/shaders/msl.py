@@ -153,7 +153,7 @@ class _Emit:
         if rt == 17:
             if n == 0:
                 self.uses.add("vPos")
-                return "float4(sg_pos.xy - 0.5f, 0.0f, 0.0f)"
+                return "float4(sg_pos.xy * (aux.vposScale > 0.0f ? aux.vposScale : 1.0f) - 0.5f, 0.0f, 0.0f)"
             self.uses.add("vFace")
             return "float4(sg_front ? 1.0f : -1.0f)"
         raise Unsupported(f"register type {rt}")
@@ -565,7 +565,7 @@ class _Emit:
         return text
 
 
-VERSION = "1"   # bump with any change to the emitted text (it is part of the run-time cache key)
+VERSION = "2"   # bump with any change to the emitted text (it is part of the run-time cache key)
 
 PRELUDE = """#include <metal_stdlib>
 using namespace metal;
@@ -577,7 +577,8 @@ struct SgSampler {
 };
 struct SgAux {
     float alphaRef;          // D3DRS_ALPHAREF / 255
-    float _pad0[3];
+    float vposScale;         // PS vPos: D3D9 pixels per Metal pixel (1 / render scale; 0 = 1)
+    float _pad0[2];
     float4 fogColor;         // D3DRS_FOGCOLOR
     float4 fogParams;        // start, end, density, mode
     float4 rtSize;           // width, height, 1/width, 1/height

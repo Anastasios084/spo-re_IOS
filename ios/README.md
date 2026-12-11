@@ -111,6 +111,19 @@ under the previous point (editor parts show their handles only under the cursor)
 - The translated code is compiled for the A12 and later (every device iOS 17 runs on), tuned for current cores: LSE
   atomics for the guest's locked operations.
 
+## Interface size and sharpness
+
+Spore draws its menus, text and buttons at a fixed pixel size, so their size on the screen follows the game's
+resolution. The Settings app's page for the app has two choices, read at start:
+
+- **Interface Size** sets the resolution the game starts at: Large (600 pixels tall, the smallest Spore takes:
+  about 1.34x the interface of Small), Medium, Small (two pixels per point) or Native. Every one of these, and the
+  standard sizes up to the screen, is also in the game's own options, where it can be changed at any time.
+- **Sharpness** (default Auto) is the renderer's render scale (`SPORE_RENDER_SCALE`, docs/DEVIATIONS.md 3.48):
+  every render target is drawn at a whole multiple of the game's resolution, so a large interface is still drawn at
+  the screen's own pixel density. Auto picks the multiple nearest to the screen at each resolution change (2x at
+  Large, 1x at Native); Off, 2x and 3x fix it.
+
 ## Options
 
 In `Documents/spore-env.txt`, one `NAME=value` per line:
@@ -122,6 +135,7 @@ In `Documents/spore-env.txt`, one `NAME=value` per line:
 - `SPORE_IOS_AUTO_KEYBOARD=0`: the keyboard opens only from its button; `SPORE_IOS_KEYBOARD_TRACE=1` logs the cursor
   shapes and keyboard decisions.
 - `SPORE_D3D9_FPS`: the frame floor (default: the panel's maximum rate).
+- `SPORE_RENDER_SCALE`: `auto`, or 1-4 (default: the Settings app's Sharpness).
 - The runtime's own `SPORE_*` options work as on macOS (`SPORE_INPUT_SCRIPT` included).
 
 ## Saves

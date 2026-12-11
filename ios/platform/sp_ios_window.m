@@ -1061,6 +1061,19 @@ unsigned sg_host_extra_modes(uint32_t out[][2], unsigned cap)
     return n;
 }
 
+/* The game's screen area in panel pixels, for the renderer's automatic render scale (SPORE_RENDER_SCALE=auto,
+ * runtime/d3d9metal mt_d3d9.mm choose_render_scale): a low resolution with a large UI is drawn at the whole
+ * multiple nearest to the panel. */
+int sg_host_native_pixels(uint32_t *w, uint32_t *h)
+{
+    CGRect a = screen_rect_pt();
+    double n = native_scale();
+    if (a.size.width < 1 || a.size.height < 1) return -1;
+    *w = (uint32_t)lround(a.size.width * n);
+    *h = (uint32_t)lround(a.size.height * n);
+    return 0;
+}
+
 unsigned d3d9_adapter_mode_list(uint32_t out[][2]);
 
 /* The Interface Size's resolution as an index into the game's resolution list, for its resolution option

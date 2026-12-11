@@ -409,7 +409,7 @@ static char *reg(E *e, const P *p) {
     case 17:
         if (n == 0) {
             e->use_vpos = 1;
-            return S(e, "float4(sg_pos.xy - 0.5f, 0.0f, 0.0f)");
+            return S(e, "float4(sg_pos.xy * (aux.vposScale > 0.0f ? aux.vposScale : 1.0f) - 0.5f, 0.0f, 0.0f)");
         }
         e->use_vface = 1;
         return S(e, "float4(sg_front ? 1.0f : -1.0f)");
@@ -750,7 +750,8 @@ static const char PRELUDE[] =
     "};\n"
     "struct SgAux {\n"
     "    float alphaRef;          // D3DRS_ALPHAREF / 255\n"
-    "    float _pad0[3];\n"
+    "    float vposScale;         // PS vPos: D3D9 pixels per Metal pixel (1 / render scale; 0 = 1)\n"
+    "    float _pad0[2];\n"
     "    float4 fogColor;         // D3DRS_FOGCOLOR\n"
     "    float4 fogParams;        // start, end, density, mode\n"
     "    float4 rtSize;           // width, height, 1/width, 1/height\n"
