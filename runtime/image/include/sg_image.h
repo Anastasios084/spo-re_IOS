@@ -77,8 +77,13 @@ typedef struct sg_image_info {
 
 extern sg_image_info sg_image;
 
-/* Expected SHA-256 of game/SporebinEP1/SporeApp.exe (README). */
-#define SG_IMAGE_SHA256 "99e5de9e5891421e518526080671844775198e0b6b125e8b71d54df821ce03c1"
+/* Accepted SHA-256s of game/SporebinEP1/SporeApp.exe (README "Which copy of Spore"): the GOG build and the Steam
+ * build of March 2017. They are code-identical: the same sections, imports and recursive-descent manifest (93,825
+ * functions); the files differ outside the code. Tools read every SG_IMAGE_SHA256_* line of this header. */
+#define SG_IMAGE_SHA256_GOG "dc04aee5a3debc3f1ad4c1a937460e99a29b9bd3bc285008be83615dd5e59a37"
+#define SG_IMAGE_SHA256_STEAM2017 "99e5de9e5891421e518526080671844775198e0b6b125e8b71d54df821ce03c1"
+#define SG_IMAGE_SHA256_LIST {SG_IMAGE_SHA256_GOG, SG_IMAGE_SHA256_STEAM2017}
+#define SG_IMAGE_SHA256_NAMES "the GOG build or the Steam build of March 2017"
 
 /* Maps the image into the window. `exe_path` is used by SG_IMAGE_FROM_FILE (NULL: $SPORE_EXE, then
  * game/SporebinEP1/SporeApp.exe relative to the source tree the binary was built in). Leaves every image page

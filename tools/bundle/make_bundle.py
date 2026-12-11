@@ -81,9 +81,10 @@ def min_os(binary):
     return m.group(1) if m else "14.0"
 
 
-def exe_sha():
+def exe_shas():
+    """The accepted SHA-256s of SporebinEP1/SporeApp.exe: every SG_IMAGE_SHA256_* in runtime/image/include/sg_image.h."""
     h = open(os.path.join(ROOT, "runtime", "image", "include", "sg_image.h")).read()
-    return re.search(r'#define SG_IMAGE_SHA256 "([0-9a-f]{64})"', h).group(1)
+    return re.findall(r'#define SG_IMAGE_SHA256_\w+ "([0-9a-f]{64})"', h)
 
 
 def rpaths(binary):
@@ -113,7 +114,8 @@ def macho_files(app):
 def build_launcher(out, version, minos):
     run(["clang", "-O2", "-fobjc-arc", "-Wall", "-Wextra", "-Wno-unused-parameter",
          "-mmacosx-version-min=" + minos,
-         '-DSPORE_EXE_SHA256="%s"' % exe_sha(), '-DSPORE_BUNDLE_VERSION="%s"' % version,
+         '-DSPORE_EXE_SHA256_LIST={%s}' % ",".join('"%s"' % s for s in exe_shas()),
+         '-DSPORE_BUNDLE_VERSION="%s"' % version,
          "-framework", "AppKit", "-framework", "CoreFoundation",
          os.path.join(HERE, "launcher.m"), "-o", out], timeout=180)
 

@@ -17,7 +17,7 @@ Inputs:  the three JSON files above and the hand-made sections
 Outputs: OUT.json (data/imports.json), read by tools/threads/scan.py and tools/hle/gen_thunks.py
 When:    the converter's imports stage (see parse_imports.py).
 """
-import json, re, sys, collections
+import json, os, re, sys, collections
 
 args = sys.argv[1:]
 hand = None
@@ -101,7 +101,9 @@ for r in rows:
 
 out = dict(
     target=dict(file="SporebinEP1/SporeApp.exe",
-                sha256="99e5de9e5891421e518526080671844775198e0b6b125e8b71d54df821ce03c1",
+                sha256=re.findall(r'#define SG_IMAGE_SHA256_\w+ "([0-9a-f]{64})"',
+                                  open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "runtime",
+                                                    "image", "include", "sg_image.h")).read()),
                 image_base="0x400000", iat_range=["0x13cc000", "0x13cc80c"],
                 note="Base-game SporeBin/SporeApp.exe imports the identical 495-function set."),
     method=("Static import directory parsed by tools/imports/parse_imports.py (no delay-load directory present). "

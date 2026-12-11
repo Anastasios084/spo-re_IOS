@@ -1,6 +1,6 @@
 /* launcher.m -- Contents/MacOS/Spore Native, the app bundle's main executable (docs/design/bundle.md).
  *
- * Finds the player's GOG Spore folder, sets up the environment the runtime reads, sends stdout and stderr to
+ * Finds the player's Spore folder (GOG or Steam), sets up the environment the runtime reads, sends stdout and stderr to
  * ~/Library/Logs/Spore Native/, and execs the game binary (Contents/MacOS/spore-game --run) in the same
  * process, so the Dock, the menu bar and macOS's privacy prompts all see one app.
  *
@@ -9,7 +9,7 @@
  * follows "--" reaches the game. Anything else is refused with
  * the usage text on stderr and exit 2, and nothing is started.
  *
- * Game folder, first match wins (each candidate must hold SporebinEP1/SporeApp.exe with the GOG EP1 SHA-256,
+ * Game folder, first match wins (each candidate must hold SporebinEP1/SporeApp.exe with an accepted EP1 SHA-256 (GOG, Steam 2017),
  * plus Data/ and DataEP1/):
  *   0. --game-dir PATH (checked first; a bad folder is an error, exit 1)
  *   1. $SPORE_GAME_DIR (an explicit override, as for development runs)
@@ -47,7 +47,7 @@
  * or SPORE_SKIP_INTRO=1 for Skip intro), RES for
  * the resolution, SPORE_FULLSCREEN_SAFE_AREA=1 for its below-the-notch item, then presses Play; reset
  * presses Reset to defaults, then Play); SPORE_LAUNCHER_SETTINGS_TAB=N opens tab N; --list-settings prints the rows; SPORE_LOG_FILE=- keeps the terminal;
- * SPORE_LOG_DIR moves the logs. Built by make_bundle.py with -DSPORE_EXE_SHA256="..." from runtime/image/include/sg_image.h. */
+ * SPORE_LOG_DIR moves the logs. Built by make_bundle.py with -DSPORE_EXE_SHA256_LIST={"...",...} from runtime/image/include/sg_image.h. */
 #import <AppKit/AppKit.h>
 #include <CommonCrypto/CommonDigest.h>
 #include <dirent.h>
@@ -62,9 +62,11 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifndef SPORE_EXE_SHA256
-#error "build with -DSPORE_EXE_SHA256=\"...\" (make_bundle.py does)"
+#ifndef SPORE_EXE_SHA256_LIST
+#error "build with -DSPORE_EXE_SHA256_LIST={\"...\",...} (make_bundle.py does)"
 #endif
+/* the accepted builds of SporebinEP1/SporeApp.exe: runtime/image/include/sg_image.h SG_IMAGE_SHA256_* */
+static const char *const k_exe_sha256[] = SPORE_EXE_SHA256_LIST;
 #ifndef SPORE_BUNDLE_VERSION
 #define SPORE_BUNDLE_VERSION "dev"
 #endif
@@ -168,8 +170,9 @@ static const char *check_game_dir(const char *dir) {
     CC_SHA256(m, (CC_LONG)st.st_size, md);
     munmap(m, (size_t)st.st_size);
     for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", md[i]);
-    if (strcmp(hex, SPORE_EXE_SHA256)) return "SporebinEP1/SporeApp.exe is not the GOG Spore Galactic Adventures build";
-    return NULL;
+    for (size_t i = 0; i < sizeof k_exe_sha256 / sizeof k_exe_sha256[0]; i++)
+        if (!strcmp(hex, k_exe_sha256[i])) return NULL;
+    return "SporebinEP1/SporeApp.exe is not a supported Spore Galactic Adventures build (GOG, or Steam March 2017)";
 }
 
 /* A folder the player picked: accept the install folder itself, its SporebinEP1 folder, or a folder with
@@ -250,7 +253,7 @@ static int ask_for_folder(char *out, size_t cap) {
             p.allowsMultipleSelection = NO;
             p.canCreateDirectories = NO;
             p.title = @"Where is Spore?";
-            p.message = @"Spore needs the Spore Galactic Adventures folder from GOG: the folder that contains "
+            p.message = @"Spore needs your Spore Galactic Adventures folder (GOG or Steam): the folder that contains "
                         @"SporebinEP1, Data and DataEP1. Nothing is copied; the game is read from there.";
             p.prompt = @"Use This Folder";
             p.directoryURL = [NSURL fileURLWithPath:start isDirectory:YES];
@@ -262,7 +265,7 @@ static int ask_for_folder(char *out, size_t cap) {
             if (!why) return 1;
             char msg[CAP + 256];
             snprintf(msg, sizeof msg, "%s: %s.\n\nChoose the folder that contains SporebinEP1, Data and DataEP1 "
-                                      "(the GOG Spore install).", p.URL.path.fileSystemRepresentation, why);
+                                      "(the GOG or Steam Spore install).", p.URL.path.fileSystemRepresentation, why);
             alert("That folder is not a Spore install", msg);
             start = p.URL.path;
         }
@@ -492,7 +495,7 @@ static const srow k_rows[] = {
     {"General", "Connect to EA's servers", R_CHECK, "SPORE_ONLINE", "on", "0", NULL,
      "Needed for Sporepedia sharing and your EA account."},
     {"General", "Spore folder", R_GAMEDIR, "game-dir", "", NULL, NULL,
-     "Your GOG Spore Galactic Adventures folder, the one with SporebinEP1, Data and DataEP1."},
+     "Your Spore Galactic Adventures folder (GOG or Steam), the one with SporebinEP1, Data and DataEP1."},
     {"General", "Save creations in", R_DOCS, "DocumentsFolder", "", NULL, NULL,
      "Your creations go in a \"My Spore Creations\" folder here."},
     {"Diagnostics", "Log network activity", R_POPUP, "SPORE_NET_LOG", "", NULL,
@@ -1561,7 +1564,7 @@ static void usage(FILE *o) {
     fprintf(o,
             "usage: \"Spore Native\" [options] [-- game arguments]\n"
             "\n"
-            "Starts Spore Galactic Adventures (GOG) through Spore Native %s.\n"
+            "Starts Spore Galactic Adventures (GOG or Steam) through Spore Native %s.\n"
             "\n"
             "options:\n"
             "  --help             show this text and exit\n"

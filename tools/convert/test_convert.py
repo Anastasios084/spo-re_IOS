@@ -84,10 +84,10 @@ try:
     empty = os.path.join(T, "no-game")
     os.makedirs(empty)
     rc, out = convert(empty, *common, "--dry-run")
-    check(rc == 1 and "SporebinEP1" in out and "GOG" in out, "a folder without SporebinEP1 is refused", out)
+    check(rc == 1 and "SporebinEP1" in out and "GOG or Steam" in out, "a folder without SporebinEP1 is refused", out)
     wrong = install(os.path.join(T, "wrong-bytes"), exe="fake")
     rc, out = convert(wrong, *common, "--dry-run")
-    check(rc == 1 and "not the GOG build of Spore Galactic Adventures" in out,
+    check(rc == 1 and "is not a supported build of Spore Galactic Adventures" in out,
           "an exe with the right name and wrong bytes is refused", out)
     noep1 = os.path.join(T, "no-ep1")
     os.makedirs(os.path.join(noep1, "SporebinEP1"))
@@ -97,12 +97,12 @@ try:
     check(rc == 1 and "DataEP1" in out, "a folder without DataEP1 is refused (Galactic Adventures required)", out)
     good = install(os.path.join(T, "good"))
     rc, out = convert(os.path.join(good, "SporebinEP1"), *common, "--dry-run")
-    check(rc == 0 and "(GOG): %s (" % good in out, "the SporebinEP1 folder itself is normalised to its parent", out)
+    check(rc == 0 and re.search(r"\((GOG|Steam 2017)\): %s \(" % re.escape(good), out), "the SporebinEP1 folder itself is normalised to its parent", out)
     parent = os.path.join(T, "downloads")
     inner = install(os.path.join(parent, "Spore"))
     os.makedirs(os.path.join(parent, "other"))
     rc, out = convert(parent, *common, "--dry-run")
-    check(rc == 0 and "(GOG): %s (" % inner in out, "a folder with exactly one install inside is taken", out)
+    check(rc == 0 and re.search(r"\((GOG|Steam 2017)\): %s \(" % re.escape(inner), out), "a folder with exactly one install inside is taken", out)
     check("warning: no SporeBin/SporeApp.exe" in out, "a missing base-game exe is a warning, not a refusal", out)
 
     print("(b) --dry-run")

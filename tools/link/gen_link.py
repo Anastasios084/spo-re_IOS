@@ -41,7 +41,10 @@ MAPPED_END = (IMAGE_BASE + IMAGE_SIZE + HOST_PAGE - 1) & ~(HOST_PAGE - 1)
 NBUCKETS = ((TEXT_END - TEXT_START) + 15) // 16 + 1  # SG_DISPATCH_BUCKETS
 DE_FUNC, DE_SECONDARY = 1, 2
 SHARED_TAIL = 256
-EXE_SHA = "99e5de9e5891421e518526080671844775198e0b6b125e8b71d54df821ce03c1"
+# the accepted builds of SporebinEP1/SporeApp.exe (GOG, Steam March 2017): runtime/image/include/sg_image.h
+EXE_SHAS = re.findall(r'#define SG_IMAGE_SHA256_\w+ "([0-9a-f]{64})"',
+                      open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "runtime", "image",
+                                        "include", "sg_image.h")).read())
 
 RE_FUNC = re.compile(r"^SG_FUNC\(([0-9a-f]{8})\)")
 RE_LAND = re.compile(r"SG_LANDING_BEGIN\(0x([0-9a-f]+)u?\)")
@@ -176,8 +179,8 @@ def main():
     img = {}
     if not a.no_image:
         sha, blob, secs = pe_layout(a.exe)
-        if sha != EXE_SHA:
-            raise SystemExit("exe SHA-256 %s is not the GOG EP1 build" % sha)
+        if sha not in EXE_SHAS:
+            raise SystemExit("exe SHA-256 %s is not a supported EP1 build (GOG, or Steam March 2017)" % sha)
         ipath = os.path.join(a.out, "image.bin")
         open(ipath, "wb").write(blob)
         with open(os.path.join(a.out, "image.s"), "w") as f:

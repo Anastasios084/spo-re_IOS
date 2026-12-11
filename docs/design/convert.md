@@ -16,9 +16,11 @@ guide is the top-level README and the tests are `tools/convert/test_convert.py`.
   `innoextract -d <extract-to> -I SporeBin -I SporebinEP1 -I Data -I DataEP1 -I bp1content <setup.exe>`, default `--extract-to ~/Library/Application Support/spore-native/game`, then
   continues with that folder. Measured: 53 s, 5.8 GB, and the result is file-for-file identical to an install made by
   the GOG installer (`diff -rq` empty).
-- The hash gate: `SporebinEP1/SporeApp.exe` must hash to `SG_IMAGE_SHA256` (`runtime/image/include/sg_image.h`);
-  `SporeBin/SporeApp.exe`, when present, to the base game's known hash (a warning when absent). The converter
-  refuses anything else (exit 1) with a message naming the GOG Galactic Adventures build as the only input. For the
+- The hash gate: `SporebinEP1/SporeApp.exe` must hash to one of the `SG_IMAGE_SHA256_*` builds
+  (`runtime/image/include/sg_image.h`: GOG, Steam March 2017; the two are code-identical, the same sections, imports
+  and manifest). `SporeBin/SporeApp.exe`, the base game's, is never run: it is checked against GOG's known hash,
+  and a mismatch (the Steam base game) is a note, its absence a warning. The converter refuses any other EP1 exe
+  (exit 1) with a message naming the supported builds and their hashes. For the
   installer the gate runs after extraction.
 
 ## 2. Prerequisites

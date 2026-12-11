@@ -22,7 +22,8 @@ builds unchanged.
 What you need:
 
 - The macOS requirements of the [main README](../README.md#what-you-need) (Apple Silicon Mac, Command Line Tools,
-  Homebrew packages, your own copy of Spore).
+  Homebrew packages) and your own copy of Spore with Galactic Adventures, GOG or Steam
+  ([which copy](../README.md#which-copy-of-spore)).
 - **Xcode** (not only the Command Line Tools) with the iOS platform installed: Xcode > Settings > Components.
 - An **Apple ID signed in to Xcode** (Xcode > Settings > Accounts). A free personal team works; its apps expire
   after 7 days (build and install again to renew; your saves stay). Your team ID is shown there, or in
@@ -31,11 +32,15 @@ What you need:
   on the same network, with **Developer Mode** on (Settings > Privacy & Security > Developer Mode; the setting
   appears after the device has been connected to Xcode once).
 
-Steps, from the top folder of this repository:
+Tested with Xcode 27 on macOS 26, building for an iPhone 17 with a free personal team.
+
+Steps, from the top folder of this repository (`git clone -b steam-2017 https://github.com/Anastasios084/spo-re_IOS.git`,
+then `cd spo-re_IOS`):
 
 1. Convert the game once on the Mac, as the [main README](../README.md#converting) says. This recompiles your
    `SporeApp.exe` into C; the iOS build reuses that output from the converter's work folder,
-   `~/Library/Caches/com.spore-native.converter/<id>` (the folder that holds `build/harness/src`):
+   `~/Library/Caches/com.spore-native.converter/<id>`, where `<id>` is the first 12 digits of your exe's SHA-256:
+   `dc04aee5a3de` for GOG, `99e5de9e5891` for Steam. To list it:
 
    ```bash
    ls -d ~/Library/Caches/com.spore-native.converter/*/build/harness/src
@@ -47,6 +52,9 @@ Steps, from the top folder of this repository:
    W=~/Library/Caches/com.spore-native.converter/<id>
    SPORE_WORK_DIR=$W python3 -P ios/tools/build_ios.py --src $W/build/harness/src
    ```
+
+   For example, for the Steam version: `W=~/Library/Caches/com.spore-native.converter/99e5de9e5891`. Run step 3 in
+   the same terminal window, so `W` is still set.
 
 3. Link, sign, install and start it. Pick your own bundle id prefix (any reverse-DNS name; it must not be taken by
    another team), and give `SPORE_EXE` so the app gets the game's icon:
@@ -69,8 +77,11 @@ the project, the build and the icon are generated into ignored folders.
 
 ## Game files
 
-Copy the Spore folder (with `SporebinEP1`, `DataEP1`, `Data`) into the app's Documents: Finder > the device >
-Files > Spore Native, the Files app (On My iPhone > Spore Native), or
+Copy the same Spore folder you converted (with `SporebinEP1`, `DataEP1`, `Data`; about 6 GB) into the app's
+Documents, as a folder of its own (for example `Spore`). The app uses the first folder there that holds
+`SporebinEP1/SporeApp.exe`, and checks the exe's SHA-256 as the Mac app does (GOG or Steam). Until the folder is
+there, the app shows where to put it. Ways to copy it: Finder > the device > Files > Spore Native (drag the folder
+onto it), the Files app (On My iPhone > Spore Native), or
 
 ```bash
 xcrun devicectl device copy to --device <id> --domain-type appDataContainer \
@@ -114,7 +125,8 @@ under the previous point (editor parts show their handles only under the cursor)
 ## Interface size and sharpness
 
 Spore draws its menus, text and buttons at a fixed pixel size, so their size on the screen follows the game's
-resolution. The Settings app's page for the app has two choices, read at start:
+resolution. The Settings app's page for the app (Settings > Apps > Spore Native; on iOS 17, Spore Native near the bottom of Settings) has two choices, read at start
+(close the game from the app switcher and open it again after changing them):
 
 - **Interface Size** sets the resolution the game starts at: Large (600 pixels tall, the smallest Spore takes:
   about 1.34x the interface of Small), Medium, Small (two pixels per point) or Native. Every one of these, and the

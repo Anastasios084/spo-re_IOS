@@ -71,8 +71,8 @@ option or a bare word, is refused with the usage text on stderr and exit 2. The 
 the log or looks for a folder, so a mistake is reported on the terminal and nothing starts. (Passing unknown
 arguments on to the game would let a mistyped `--help` start the real game.)
 
-**Spore folder.** First match wins. Each candidate must hold `SporebinEP1/SporeApp.exe` with the GOG EP1
-SHA-256 (the same constant the binary checks, `SG_IMAGE_SHA256`, compiled in), plus `Data/` and `DataEP1/`.
+**Spore folder.** First match wins. Each candidate must hold `SporebinEP1/SporeApp.exe` with an accepted EP1
+SHA-256 (GOG or Steam March 2017: the same list the binary checks, `SG_IMAGE_SHA256_*`, compiled in), plus `Data/` and `DataEP1/`.
 
 0. `--game-dir PATH`, when given.
 1. `SPORE_GAME_DIR`: an explicit variable wins over the remembered folder. An invalid value is logged and the
@@ -249,7 +249,7 @@ launcher's environment sets its variable still shows the environment's value; it
 Terminal command that started the app." `--list-settings` prints each row's tooltip as a sixth column. The rows
 whose tooltip the table below leaves out have these:
 
-- Spore folder: "Your GOG Spore Galactic Adventures folder, the one with SporebinEP1, Data and DataEP1."
+- Spore folder: "Your Spore Galactic Adventures folder (GOG or Steam), the one with SporebinEP1, Data and DataEP1."
 - Fullscreen or window: "Overrides the fullscreen choice saved in the game's own options."
 - Language: "The languages your Spore install has; System language follows your Mac."
 - Sound: "Overrides the speaker setup, or turns the game's sound off."

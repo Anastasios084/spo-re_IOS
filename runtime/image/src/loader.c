@@ -176,9 +176,12 @@ static int load_from_file(uint8_t *mem, const char *path, int verify) {
         CC_SHA256(f, (CC_LONG)st.st_size, md);
         hex32(md, hex);
         sg_image.hash_ms = now_ms() - h0;
-        sg_image.sha_ok = !strcmp(hex, SG_IMAGE_SHA256);
+        static const char *const accepted[] = SG_IMAGE_SHA256_LIST;
+        sg_image.sha_ok = 0;
+        for (size_t k = 0; k < sizeof accepted / sizeof accepted[0]; k++) sg_image.sha_ok |= !strcmp(hex, accepted[k]);
         if (!sg_image.sha_ok) {
-            fprintf(stderr, "image: %s has SHA-256 %s, expected %s (GOG EP1 SporeApp.exe)\n", path, hex, SG_IMAGE_SHA256);
+            fprintf(stderr, "image: %s has SHA-256 %s, which is not %s of SporebinEP1/SporeApp.exe (%s, %s)\n", path, hex,
+                    SG_IMAGE_SHA256_NAMES, SG_IMAGE_SHA256_GOG, SG_IMAGE_SHA256_STEAM2017);
             munmap((void *)f, (size_t)st.st_size);
             return -1;
         }

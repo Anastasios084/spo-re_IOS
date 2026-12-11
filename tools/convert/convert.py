@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""One command from your own GOG Spore Galactic Adventures install to the native app.
+"""One command from your own Spore Galactic Adventures install (GOG, or Steam March 2017) to the native app.
 
     python3 -P tools/convert/convert.py <gog-folder | setup_spore*.exe> [-o DIR]
 
 Writes Spore.app into the current folder, or into DIR with -o/--output. The user's guide is
-tools/convert/README.md (the top-level README); the design (stages, the SPORE_WORK_DIR convention, resumption, the
+README.md at the top of the repository; the design (stages, the SPORE_WORK_DIR convention, resumption, the
 files the converter needs) is docs/design/convert.md.
 
 Input: the folder holding SporebinEP1/SporeApp.exe, Data/ and DataEP1/ (or its SporebinEP1 folder, or a folder with
 exactly one such install inside), or the GOG offline installer (setup_spore*.exe with its .bin files beside it, or
 the folder holding them), which is extracted with innoextract to --extract-to (default
-~/Library/Application Support/spore-native/game) first. The EP1 exe's SHA-256 must be the GOG build's
-(SG_IMAGE_SHA256 in runtime/image/include/sg_image.h); anything else is refused.
+~/Library/Application Support/spore-native/game) first. The EP1 exe's SHA-256 must be one of the accepted builds
+(SG_IMAGE_SHA256_* in runtime/image/include/sg_image.h: the GOG build, the Steam build of March 2017); anything else
+is refused.
 
 Stages (each prints one line with its duration; the tools' own output goes to <work>/log/<stage>.log):
   extract    the installer only: innoextract into --extract-to
@@ -80,9 +81,11 @@ def sha256(path):
     return h.hexdigest()
 
 
-def exe_sha256_expected():
+def exe_sha256_accepted():
+    """{SHA-256: build name} of the accepted SporebinEP1/SporeApp.exe builds (SG_IMAGE_SHA256_<NAME> in sg_image.h)."""
     h = open(os.path.join(ROOT, "runtime", "image", "include", "sg_image.h")).read()
-    return re.search(r'#define SG_IMAGE_SHA256 "([0-9a-f]{64})"', h).group(1)
+    names = {"GOG": "GOG", "STEAM2017": "Steam 2017"}
+    return {sha: names.get(n, n) for n, sha in re.findall(r'#define SG_IMAGE_SHA256_(\w+) "([0-9a-f]{64})"', h)}
 
 
 def version():
@@ -122,8 +125,8 @@ def find_install(path):
     if len(inside) > 1:
         raise Refuse("%s holds %d Spore installs (%s); name the one to convert" % (
             path, len(inside), ", ".join(os.path.basename(i) for i in inside)))
-    raise Refuse("%s: %s. Give the folder of a GOG Spore Galactic Adventures install (the one holding SporebinEP1, "
-                 "Data and DataEP1), or the GOG offline installer (setup_spore*.exe)" % (path, why))
+    raise Refuse("%s: %s. Give the folder of a Spore Galactic Adventures install, GOG or Steam (the one holding "
+                 "SporebinEP1, Data and DataEP1), or the GOG offline installer (setup_spore*.exe)" % (path, why))
 
 
 def installer_in(path):
@@ -144,19 +147,20 @@ def installer_in(path):
 
 def check_exes(game):
     exe = os.path.join(game, "SporebinEP1", "SporeApp.exe")
-    want = exe_sha256_expected()
+    accepted = exe_sha256_accepted()
     got = sha256(exe)
-    if got != want:
-        raise Refuse("%s is not the GOG build of Spore Galactic Adventures (SHA-256 %s, expected %s). Only the GOG "
-                     "build is accepted: the Steam, EA app and disc versions are not." % (exe, got, want))
+    if got not in accepted:
+        raise Refuse("%s is not a supported build of Spore Galactic Adventures (SHA-256 %s; accepted: %s). The GOG "
+                     "build and the Steam build of March 2017 are supported; other versions (EA app, disc, other "
+                     "patches) are not." % (exe, got, ", ".join("%s %s" % (n, s) for s, n in accepted.items())))
+    build = accepted[got]
     base = os.path.join(game, "SporeBin", "SporeApp.exe")
     if os.path.isfile(base):
-        got = sha256(base)
-        if got != BASE_SHA256:
-            raise Refuse("%s is not the GOG build of Spore (SHA-256 %s, expected %s). Only the GOG build is "
-                         "accepted." % (base, got, BASE_SHA256))
-        return exe, want, "base game exe checked"
-    return exe, want, "warning: no SporeBin/SporeApp.exe (base game) in %s; only the Galactic Adventures exe was checked" % game
+        # the base game's exe is never run: a mismatch (the Steam base game, or a patch) is only noted
+        if sha256(base) == BASE_SHA256:
+            return exe, got, build, "base game exe checked"
+        return exe, got, build, "note: SporeBin/SporeApp.exe (base game, not used) is not the GOG build's"
+    return exe, got, build, "warning: no SporeBin/SporeApp.exe (base game) in %s; only the Galactic Adventures exe was checked" % game
 
 
 # ---- prerequisites ------------------------------------------------------------------------------------------
@@ -466,9 +470,9 @@ def free_gb(path):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Turn your GOG Spore Galactic Adventures install into a native Mac app.",
+    ap = argparse.ArgumentParser(description="Turn your Spore Galactic Adventures install (GOG, or Steam March 2017) into a native Mac app.",
                                  epilog="Guide: tools/convert/README.md")
-    ap.add_argument("input", nargs="?", help="the GOG Spore folder (holding SporebinEP1, Data, DataEP1) or the GOG "
+    ap.add_argument("input", nargs="?", help="the Spore folder, GOG or Steam (holding SporebinEP1, Data, DataEP1), or the GOG "
                     "installer setup_spore*.exe (its .bin files beside it)")
     ap.add_argument("-o", "--output", default=".", help="folder to write Spore.app into (default: the current folder)")
     ap.add_argument("--work", help="work folder (default ~/Library/Caches/com.spore-native.converter/<exe hash>)")
@@ -489,7 +493,7 @@ def main():
         print("spore-native converter %s" % version())
         return 0
     if not a.input:
-        ap.error("name your GOG Spore folder or installer")
+        ap.error("name your Spore folder (GOG or Steam) or the GOG installer")
     if a.stage and a.until:
         ap.error("--stage and --until do not go together")
     a.jobs = a.jobs or default_jobs()
@@ -507,9 +511,11 @@ def main():
         else:
             game = find_install(a.input)
         if not installer or os.path.isfile(os.path.join(game, "SporebinEP1", "SporeApp.exe")):
-            exe, digest, note = check_exes(game)
+            exe, digest, build, note = check_exes(game)
         else:
-            exe, digest, note = os.path.join(game, "SporebinEP1", "SporeApp.exe"), exe_sha256_expected(), \
+            # the offline installer is GOG's: its exe is the GOG build (checked after extraction)
+            gog = [h for h, n in exe_sha256_accepted().items() if n == "GOG"][0]
+            exe, digest, build, note = os.path.join(game, "SporebinEP1", "SporeApp.exe"), gog, "GOG", \
                 "the exe is checked after extraction"
     except Refuse as e:
         print("convert: " + str(e), file=sys.stderr)
@@ -535,7 +541,7 @@ def main():
         todo = todo[:todo.index(a.until) + 1]
 
     pipe = Pipeline(a, game, exe, installer)
-    print("Spore Galactic Adventures (GOG): %s (%s)" % (game, note))
+    print("Spore Galactic Adventures (%s): %s (%s)" % (build, game, note))
     if installer:
         print("installer: %s, extracted to %s" % (installer, a.extract_to))
     print("app: %s" % pipe.app)
@@ -574,7 +580,7 @@ def main():
         if s == "extract":
             try:
                 game = find_install(a.extract_to)
-                exe, digest, note = check_exes(game)
+                exe, digest, build, note = check_exes(game)
             except Refuse as e:
                 print("convert: after extraction: " + str(e), file=sys.stderr)
                 return 1
