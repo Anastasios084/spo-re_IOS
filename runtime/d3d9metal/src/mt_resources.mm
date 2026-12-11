@@ -423,8 +423,12 @@ static int make_texture(mt_dev *d, mt_obj *t) {
     if (!swz_identity(f)) u |= MTLTextureUsagePixelFormatView;
     td.usage = u;
     td.storageMode = (target || (f->flags & MT_FMT_DEPTH)) ? MTLStorageModePrivate
+#if TARGET_OS_IPHONE
+                     : MTLStorageModeShared;                  /* iOS GPUs: unified memory, no managed mode */
+#else
                      : d->mtl.hasUnifiedMemory                ? MTLStorageModeShared
                                                               : MTLStorageModeManaged;
+#endif
     t->tex = [d->mtl newTextureWithDescriptor:td];
     [td release];
     if (!t->tex) {

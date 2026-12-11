@@ -232,23 +232,37 @@ static const uint16_t std_modes[][2] = {{640, 480},   {800, 600},   {1024, 768},
                                         {1600, 900},  {1600, 1200}, {1680, 1050}, {1920, 1080}, {1920, 1200},
                                         {2560, 1440}, {2560, 1600}};
 #define NSTD (sizeof std_modes / sizeof std_modes[0])
-/* Modes in X8R8G8B8: the standard list up to the desktop size, plus the desktop mode itself. */
-static unsigned mode_list(uint32_t out[][2]) {
-    uint32_t w, h, hz;
-    unsigned n = 0, have = 0;
+#define NEXTRA 8
+#define MAXMODES (NSTD + 1 + NEXTRA)
+/* Host modes beyond the standard sizes (weak default: none). The iOS host lists the screen's own aspect at several
+ * sizes (ios/platform/sp_ios_window.m), so the game's options offer widescreen sizes below the native one. */
+__attribute__((weak)) unsigned sg_host_extra_modes(uint32_t out[][2], unsigned cap) {
+    (void)out; (void)cap;
+    return 0;
+}
+/* Modes in X8R8G8B8: the standard list up to the desktop size, the desktop mode itself and the host's extra modes up
+ * to the desktop size, sorted by (width, height), each once. Without extra modes this is the standard sizes with the
+ * desktop mode in its sorted place, as before the extra modes. Exported for the iOS host, which writes the game's
+ * resolution option as an index into this list. */
+unsigned d3d9_adapter_mode_list(uint32_t out[][2]) {
+    uint32_t w, h, hz, cand[MAXMODES][2], ex[NEXTRA][2];
+    unsigned n = 0, nc = 0, ne;
     d3d9_current_mode(&w, &h, &hz);
-    for (unsigned i = 0; i < NSTD; i++) {
-        uint32_t mw = std_modes[i][0], mh = std_modes[i][1];
-        if (mw > w || mh > h) continue;
-        if (!have && (mw > w || (mw == w && mh >= h))) { /* keep the list sorted by (width, height) */
-            have = 1;
-            if (mw != w || mh != h) { out[n][0] = w; out[n][1] = h; n++; }
-        }
-        out[n][0] = mw;
-        out[n][1] = mh;
+    for (unsigned i = 0; i < NSTD; i++)
+        if (std_modes[i][0] <= w && std_modes[i][1] <= h) cand[nc][0] = std_modes[i][0], cand[nc][1] = std_modes[i][1], nc++;
+    cand[nc][0] = w, cand[nc][1] = h, nc++;
+    ne = sg_host_extra_modes(ex, NEXTRA);
+    if (ne > NEXTRA) ne = NEXTRA;
+    for (unsigned i = 0; i < ne; i++)
+        if (ex[i][0] >= 640 && ex[i][1] >= 480 && ex[i][0] <= w && ex[i][1] <= h) cand[nc][0] = ex[i][0], cand[nc][1] = ex[i][1], nc++;
+    for (unsigned i = 0; i < nc; i++) {           /* insertion into the sorted output, skipping repeats */
+        unsigned j = 0;
+        while (j < n && (out[j][0] < cand[i][0] || (out[j][0] == cand[i][0] && out[j][1] < cand[i][1]))) j++;
+        if (j < n && out[j][0] == cand[i][0] && out[j][1] == cand[i][1]) continue;
+        memmove(out[j + 1], out[j], (n - j) * sizeof out[0]);
+        out[j][0] = cand[i][0], out[j][1] = cand[i][1];
         n++;
     }
-    if (!have) { out[n][0] = w; out[n][1] = h; n++; }
     return n;
 }
 static void put_mode(uint8_t *mem, uint32_t a, uint32_t w, uint32_t h, uint32_t hz, uint32_t fmt) {
@@ -315,15 +329,15 @@ static uint32_t d_adapter_identifier(sg_com_call *c) { /* (adapter, flags, D3DAD
     return D3D_OK;
 }
 static uint32_t d_mode_count(sg_com_call *c) { /* (adapter, format) -> UINT */
-    uint32_t m[NSTD + 1][2];
+    uint32_t m[MAXMODES][2];
     if (ARG(0) != 0 || ARG(1) != D3DFMT_X8R8G8B8) return 0;
-    return mode_list(m);
+    return d3d9_adapter_mode_list(m);
 }
 static uint32_t d_enum_modes(sg_com_call *c) { /* (adapter, format, mode, D3DDISPLAYMODE*) */
-    uint32_t m[NSTD + 1][2], w, h, hz, n;
+    uint32_t m[MAXMODES][2], w, h, hz, n;
     if (ARG(0) != 0 || !ARG(3)) return D3DERR_INVALIDCALL;
     if (ARG(1) != D3DFMT_X8R8G8B8) return D3DERR_NOTAVAILABLE;
-    n = mode_list(m);
+    n = d3d9_adapter_mode_list(m);
     if (ARG(2) >= n) return D3DERR_INVALIDCALL;
     d3d9_current_mode(&w, &h, &hz);
     put_mode(c->mem, ARG(3), m[ARG(2)][0], m[ARG(2)][1], hz, D3DFMT_X8R8G8B8);

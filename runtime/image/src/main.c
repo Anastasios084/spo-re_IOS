@@ -8,7 +8,12 @@
  *      --run: hand over to sg_boot (runtime/core). */
 #include <dlfcn.h>
 #include <mach/mach.h>
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#include <mach/vm_map.h>   /* mach_vm.h is macOS-only; vm_region_64 is the same call on 64-bit */
+#else
 #include <mach/mach_vm.h>
+#endif
 #include <sys/mman.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,14 +52,20 @@ static sg_func *probe_hook(sg_ctx *ctx, uint8_t *mem, uint32_t g) {
 
 /* Host protection of the page holding guest address g (-1 when unmapped/reserved-only). */
 static int prot_at(uint8_t *mem, uint32_t g) {
+#if TARGET_OS_IPHONE
+    vm_address_t addr = (vm_address_t)(uintptr_t)(mem + g);
+    vm_size_t size = 0;
+#define mach_vm_region vm_region_64
+#else
     mach_vm_address_t addr = (mach_vm_address_t)(uintptr_t)(mem + g);
     mach_vm_size_t size = 0;
+#endif
     vm_region_basic_info_data_64_t info;
     mach_msg_type_number_t cnt = VM_REGION_BASIC_INFO_COUNT_64;
     mach_port_t obj = MACH_PORT_NULL;
     if (mach_vm_region(mach_task_self(), &addr, &size, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&info, &cnt, &obj) != KERN_SUCCESS)
         return -1;
-    if (addr > (mach_vm_address_t)(uintptr_t)(mem + g)) return -1; /* g is in a hole before the next region */
+    if ((uintptr_t)addr > (uintptr_t)(mem + g)) return -1; /* g is in a hole before the next region */
     return info.protection & (VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE);
 }
 

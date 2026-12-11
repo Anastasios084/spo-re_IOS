@@ -214,7 +214,12 @@ extern "C" int mt_present_dest(void *layerp, uint32_t dw, uint32_t dh, uint32_t 
     if (!layerp || !dw || !dh) return 0;
     id v = [(CALayer *)layerp valueForKey:@"sporeContentRect"];
     if (!v || ![v isKindOfClass:[NSValue class]]) return 0;
+#if TARGET_OS_IPHONE
+    CGRect r = CGRectZero;                   /* the iOS host stores a CGRect (no NSRect there) */
+    [(NSValue *)v getValue:&r size:sizeof r];
+#else
     CGRect r = [(NSValue *)v rectValue];
+#endif
     if (!(r.size.width > 0 && r.size.height > 0)) return 0;
     double x0 = fmax(0.0, round(r.origin.x * dw)), y0 = fmax(0.0, round(r.origin.y * dh));
     double x1 = fmin((double)dw, round((r.origin.x + r.size.width) * dw)), y1 = fmin((double)dh, round((r.origin.y + r.size.height) * dh));
@@ -231,8 +236,10 @@ static void setup_layer(mt_dev *d, CAMetalLayer *layer) {
     {   /* vsync on by default (DEVIATIONS 3.14). SPORE_VSYNC=0 presents as fast as the GPU allows, which is what
          * the game asks for (D3DPRESENT_INTERVAL_IMMEDIATE) and gets on Windows; used to test frame-rate-dependent
          * animation. */
+#if !TARGET_OS_IPHONE   /* iOS layers always present on the display's refresh */
         const char *vs = getenv("SPORE_VSYNC");
         layer.displaySyncEnabled = !(vs && *vs == '0');
+#endif
     }
     layer.maximumDrawableCount = 3;
     if (layer.drawableSize.width < 1 || layer.drawableSize.height < 1) {

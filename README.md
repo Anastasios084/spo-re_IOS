@@ -83,6 +83,10 @@ where it stopped.
 | `--jobs N` | compile with N parallel jobs (default: your Mac's performance cores) |
 | `--version` | print the converter's version |
 
+### iPhone and iPad
+
+The converted game also builds for iOS 17 and later (iPhone 17 tested): see [ios/README.md](ios/README.md).
+
 ## Where things go
 
 - **The app:** `Spore.app`, in the folder you run the tool from, or wherever you choose with `-o`.

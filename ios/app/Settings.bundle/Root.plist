@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>StringsTable</key><string>Root</string>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>Type</key><string>PSGroupSpecifier</string>
+			<key>Title</key><string>Display</string>
+			<key>FooterText</key><string>The resolution Spore starts at. Spore draws its menus and text at a fixed pixel size: lower resolutions make them bigger, the 3D a little softer. Large is the biggest Spore allows (600 pixels tall). Every size is also in the game's own options, where you can change it at any time; a new choice here applies the next time Spore starts.</string>
+		</dict>
+		<dict>
+			<key>Type</key><string>PSMultiValueSpecifier</string>
+			<key>Title</key><string>Interface Size</string>
+			<key>Key</key><string>ui_size</string>
+			<key>DefaultValue</key><string>large</string>
+			<key>Titles</key><array><string>Large</string><string>Medium</string><string>Small</string><string>Native (sharpest)</string></array>
+			<key>Values</key><array><string>large</string><string>medium</string><string>small</string><string>native</string></array>
+		</dict>
+	</array>
+</dict>
+</plist>
