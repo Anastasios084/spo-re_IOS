@@ -254,6 +254,68 @@ static const char *default_exe(const char *given) {
     return buf;
 }
 
+/* ---- EA online root certificate update (Steam/Origin builds before October 2024) ---------------- */
+/* The game trusts one CA for its online services (community.spore.com): EA's "EA Online/Pogo.com"
+ * root, serial AC1BBF73C97D1725, kept in .rdata as a PEM whose bytes are shuffled. Its stream
+ * (0x7c7910 / read 0x7c79b0) starts a Galois LFSR (taps 0x500, 11 bits) at FNV-1("0x%08x") & 0x7ff
+ * and yields buf[state] for each state < 0x6d5. Builds before the October 2024 patch carry the copy
+ * valid 2014-11-10 .. 2024-11-07, so OpenSSL now rejects the server with certificate_expired.
+ * EA re-issued the same certificate (same subject, serial and key) for 2023-09-21 .. 2033-09-18,
+ * which the server sends in its chain; this writes that copy into the same slots. It applies only
+ * when the region is byte-for-byte the expected old one (SHA-256), and SPORE_EA_ROOT_UPDATE=0
+ * turns it off. */
+#define EA_ROOT_VA 0x01410778u
+#define EA_ROOT_LEN 0x6d5u
+static const char ea_root_old_sha256[] = "7a8528c3fcdb13b8614f2159d00b4b207b8cdb617334586ced4d8fda5019c8a6";
+static const char ea_root_2023_pem[] =
+    "-----BEGIN CERTIFICATE-----\r\n"
+    "MIIEyjCCA7KgAwIBAgIJAKwbv3PJfRclMA0GCSqGSIb3DQEBCwUAMIGeMQswCQYD\r\n"
+    "VQQGEwJVUzETMBEGA1UECBMKQ2FsaWZvcm5pYTEVMBMGA1UEBxMMUmVkd29vZCBD\r\n"
+    "aXR5MR4wHAYDVQQKExVFbGVjdHJvbmljIEFydHMsIEluYy4xGzAZBgNVBAsTEkVB\r\n"
+    "IE9ubGluZS9Qb2dvLmNvbTEmMCQGCSqGSIb3DQEJARYXd3d0c28tc3NsLWFkbWlu\r\n"
+    "c0BlYS5jb20wHhcNMjMwOTIxMTkyMzUzWhcNMzMwOTE4MTkyMzUzWjCBnjELMAkG\r\n"
+    "A1UEBhMCVVMxEzARBgNVBAgTCkNhbGlmb3JuaWExFTATBgNVBAcTDFJlZHdvb2Qg\r\n"
+    "Q2l0eTEeMBwGA1UEChMVRWxlY3Ryb25pYyBBcnRzLCBJbmMuMRswGQYDVQQLExJF\r\n"
+    "QSBPbmxpbmUvUG9nby5jb20xJjAkBgkqhkiG9w0BCQEWF3d3dHNvLXNzbC1hZG1p\r\n"
+    "bnNAZWEuY29tMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzeZCFIBQ\r\n"
+    "BLIRn7acDPDx1LzGnrYJwaBT7CRRye2aXsWGjbcbsyAWcnUYmi7DCz9UZ1G5uOhb\r\n"
+    "MJfwjYJB2fyHqStx6VNTbstvsaNYF29oaoNWjFnM/i8h+DXN52+/CwHkBSPICJ2l\r\n"
+    "joNrgLlRKXDxLVf9Ntw9xhlEPlT0U9EA13KEeIRy6pSbvW45FhDCYBMTRE12O89e\r\n"
+    "fOiXrm5H/SY0eZPdPv8V014tlaf9CyMQyHkMxcNFqN6sH3fNyzHllGXauKzTE3Mo\r\n"
+    "hEV32booDBvsylt9ssHcvzDbhsshW+EW+VyNz6oa7JHG8AiUXRm2LIC7c3PU0B8s\r\n"
+    "2Z+/QBspNadzIQIDAQABo4IBBzCCAQMwHQYDVR0OBBYEFN5ChyoL2UQvg6OMaSR6\r\n"
+    "rni2QU79MIHTBgNVHSMEgcswgciAFN5ChyoL2UQvg6OMaSR6rni2QU79oYGkpIGh\r\n"
+    "MIGeMQswCQYDVQQGEwJVUzETMBEGA1UECBMKQ2FsaWZvcm5pYTEVMBMGA1UEBxMM\r\n"
+    "UmVkd29vZCBDaXR5MR4wHAYDVQQKExVFbGVjdHJvbmljIEFydHMsIEluYy4xGzAZ\r\n"
+    "BgNVBAsTEkVBIE9ubGluZS9Qb2dvLmNvbTEmMCQGCSqGSIb3DQEJARYXd3d0c28t\r\n"
+    "c3NsLWFkbWluc0BlYS5jb22CCQCsG79zyX0XJTAMBgNVHRMEBTADAQH/MA0GCSqG\r\n"
+    "SIb3DQEBCwUAA4IBAQAduVEhOccIWE/mnfBA9me5SAu+t6T/nSc73a8aRrqzH3GO\r\n"
+    "Pzr3ivO/NRe4qUaU0H9LRjVD3fu9zqf9AKJ6TZoPxh31OHNbsZ0QEat4R0Jp5SRc\r\n"
+    "vXV7Wvyp9+ATwp4qVG8CcbKKQaXNGSoFEjC2fo3cUSOASw2fkBItmA4As9dL3dnR\r\n"
+    "TSR3MVpBUJHO4rlAdcbPmHos+omu16ZwxDK0BQADscLr+8U5v1fjc3qMm0HoHOPB\r\n"
+    "Y1o/2LbhJyEQop3xExykLshfJKk+nRg2uL97me6dwEKOGYwsNw3nCpwYrOthHkOh\r\n"
+    "v6GKCq84T4OWUovHW50/UXE3I5Gx3VExLcRLWaKe\r\n"
+    "-----END CERTIFICATE-----\r\n";
+
+static void ea_root_update(uint8_t *mem) {
+    const char *e = getenv("SPORE_EA_ROOT_UPDATE");
+    unsigned char md[CC_SHA256_DIGEST_LENGTH];
+    char hex[65];
+    uint32_t state = 0x811c9dc5u, n = 0;
+    if (e && !strcmp(e, "0")) return;
+    if (sizeof ea_root_2023_pem - 1 != EA_ROOT_LEN - 1) return;
+    CC_SHA256(mem + EA_ROOT_VA, EA_ROOT_LEN, md);
+    hex32(md, hex);
+    if (strcmp(hex, ea_root_old_sha256)) return; /* not the expired copy (another build, or already current) */
+    for (const char *p = "0x%08x"; *p; p++) state = (state * 0x01000193u) ^ (uint8_t)*p;
+    state &= 0x7ffu;
+    while (n < EA_ROOT_LEN - 1) {
+        do state = (state >> 1) ^ ((state & 1u) ? 0x500u : 0u); while (state >= EA_ROOT_LEN);
+        mem[EA_ROOT_VA + state] = (uint8_t)ea_root_2023_pem[n++];
+    }
+    fprintf(stderr, "image: EA online root certificate updated to the 2023-2033 re-issue (SPORE_EA_ROOT_UPDATE=0 keeps the expired copy)\n");
+}
+
 int sg_image_load(uint8_t *mem, enum sg_image_source src, const char *exe_path, int verify_sha) {
     int r;
     memset(&sg_image, 0, sizeof sg_image);
@@ -265,6 +327,7 @@ int sg_image_load(uint8_t *mem, enum sg_image_source src, const char *exe_path, 
     /* Loader duties that are not section copies (runtime-abi 7.2): the TLS index variable is 0. The
      * callback array at 0x13eb0b4 is empty [obs, the PE TLS directory], so nothing else is called. */
     sg_st32(mem, SG_IMAGE_TLS_INDEX_VA, 0);
+    ea_root_update(mem);
     return 0;
 }
 
